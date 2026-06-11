@@ -27,22 +27,27 @@ var dashboardHTML string
 
 var dashboardTmpl = template.Must(
 	template.New("base").Funcs(template.FuncMap{
-		"truncate": func(s string, n int) string {
-			if len(s) <= n {
+		// truncate returns the first `prefix` chars + "…" + last 4 chars when s is long.
+		"truncate": func(s string, prefix int) string {
+			if len(s) <= prefix+4 {
 				return s
 			}
-			return s[:6] + "…" + s[len(s)-4:]
+			return s[:prefix] + "…" + s[len(s)-4:]
 		},
-		"statusClass": func(status string) string {
+		// statusBadge returns Tailwind badge classes for a transaction status.
+		"statusBadge": func(status string) string {
+			base := "inline-flex px-2 py-0.5 rounded-full text-xs font-medium border "
 			switch status {
 			case "completed":
-				return "text-emerald-400"
+				return base + "bg-emerald-900/50 text-emerald-300 border-emerald-700/50"
 			case "failed":
-				return "text-red-400"
+				return base + "bg-red-900/50 text-red-300 border-red-700/50"
 			case "submitted":
-				return "text-yellow-400"
+				return base + "bg-yellow-900/50 text-yellow-300 border-yellow-700/50"
+			case "reserved":
+				return base + "bg-amber-900/50 text-amber-300 border-amber-700/50"
 			default:
-				return "text-gray-400"
+				return base + "bg-gray-800 text-gray-400 border-gray-700"
 			}
 		},
 	}).Parse(dashboardHTML),
@@ -118,6 +123,7 @@ type DashboardData struct {
 
 	// Dashboard-only
 	Balance       string
+	BalanceLow    bool // true when balance < cfg.BalanceWarnThreshold
 	Stats         DashboardStats
 	Services      []ServiceStatus
 	DailyLabels   template.JS
@@ -236,6 +242,8 @@ func (h *Handlers) ShowDashboard(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	balance, _ := h.sui.GetBalance(ctx)
+	balanceVal, _ := strconv.ParseFloat(balance, 64)
+	balanceLow := h.cfg.BalanceWarnThreshold > 0 && balanceVal < h.cfg.BalanceWarnThreshold
 
 	stats, err := h.db.GetDashboardStats(ctx)
 	if err != nil {
@@ -266,6 +274,7 @@ func (h *Handlers) ShowDashboard(c *gin.Context) {
 		Network:       h.cfg.Network,
 		Version:       version,
 		Balance:       balance,
+		BalanceLow:    balanceLow,
 		Stats:         stats,
 		Services:      h.checkServices(ctx),
 		DailyLabels:   template.JS(labelsJSON),

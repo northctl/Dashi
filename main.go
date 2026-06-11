@@ -52,8 +52,9 @@ type Config struct {
 	APIKey            string
 	DatabaseURL       string
 	RedisURL          string
-	DashboardPassword string
-	SessionSecret     string
+	DashboardPassword    string
+	SessionSecret        string
+	BalanceWarnThreshold float64
 	// Rate limiting
 	RateLimitPerMinute       int // per-API-key limit for GET endpoints (default 60)
 	RateLimitPostPerMinute   int // per-API-key limit for POST endpoints (default 30)
@@ -112,13 +113,26 @@ func loadConfig() Config {
 		APIKey:             getEnv("API_KEY", ""),
 		DatabaseURL:        getEnv("DATABASE_URL", ""),
 		RedisURL:           getEnv("REDIS_URL", "redis://redis:6379"),
-		DashboardPassword:  getEnv("DASHBOARD_PASSWORD", ""),
-		SessionSecret:      getEnv("SESSION_SECRET", "changeme"),
+		DashboardPassword:    getEnv("DASHBOARD_PASSWORD", ""),
+		SessionSecret:        getEnv("SESSION_SECRET", "changeme"),
+		BalanceWarnThreshold: getEnvFloat("DASHBOARD_BALANCE_WARN_THRESHOLD", 1.0),
 		RateLimitPerMinute:       getEnvInt("RATE_LIMIT_PER_MINUTE", 60),
 		RateLimitPostPerMinute:   getEnvInt("RATE_LIMIT_POST_PER_MINUTE", 30),
 		RateLimitSenderPerMinute: getEnvInt("RATE_LIMIT_SENDER_PER_MINUTE", 5),
 		GlobalRateLimit:          getEnvInt("RATE_LIMIT_GLOBAL_PER_MINUTE", 500),
 	}
+}
+
+func getEnvFloat(key string, fallback float64) float64 {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || f < 0 {
+		return fallback
+	}
+	return f
 }
 
 func getEnvInt(key string, fallback int) int {

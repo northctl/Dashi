@@ -80,9 +80,11 @@
       <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Overview</h2>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
-        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <div class="bg-gray-900 rounded-xl p-5 {{if .BalanceLow}}border border-orange-600{{else}}border border-gray-800{{end}}">
           <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Wallet Balance</p>
-          <p class="text-2xl font-bold text-white">{{.Balance}} <span class="text-base font-normal text-gray-400">SUI</span></p>
+          <p class="text-2xl font-bold {{if .BalanceLow}}text-orange-400{{else}}text-white{{end}}">
+            {{if .BalanceLow}}<span class="mr-1">⚠</span>{{end}}{{.Balance}} <span class="text-base font-normal text-gray-400">SUI</span>
+          </p>
         </div>
 
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
@@ -177,15 +179,15 @@
             {{ range .RecentTxns }}
             <tr class="hover:bg-gray-800/50 transition-colors">
               <td class="px-5 py-3 font-mono text-gray-300 text-xs">{{.ID}}</td>
-              <td class="px-5 py-3 font-mono text-gray-400 text-xs">{{truncate .Sender 10}}</td>
+              <td class="px-5 py-3 font-mono text-gray-400 text-xs">{{truncate .Sender 6}}</td>
               <td class="px-5 py-3">
-                <span class="{{statusClass .Status}} font-medium">{{.Status}}</span>
+                <span class="{{statusBadge .Status}}">{{.Status}}</span>
               </td>
               <td class="px-5 py-3 font-mono text-xs">
-                {{ if .Digest }}
+                {{ if and (eq .Status "completed") .Digest }}
                 <a href="https://suiscan.xyz/{{$.Network}}/tx/{{.Digest}}" target="_blank" rel="noopener"
                    class="text-indigo-400 hover:text-indigo-300 transition-colors">
-                  {{truncate .Digest 10}}
+                  {{truncate .Digest 8}}
                 </a>
                 {{ else }}
                 <span class="text-gray-600">—</span>
