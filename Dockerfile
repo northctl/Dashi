@@ -6,7 +6,7 @@ WORKDIR /app
 
 COPY go.mod go.sum ./
 COPY vendor/ vendor/
-COPY *.go ./
+COPY *.go *.html ./
 
 RUN CGO_ENABLED=0 GOOS=linux go build -mod=vendor -ldflags="-s -w" -o dashi .
 

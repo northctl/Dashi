@@ -1,0 +1,270 @@
+{{ define "login" }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashi — Login</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex items-center justify-center">
+  <div class="w-full max-w-sm">
+    <div class="text-center mb-8">
+      <h1 class="text-3xl font-bold tracking-tight">Dashi</h1>
+      <p class="text-gray-400 text-sm mt-1">Sui Gas Station · {{.Network}}</p>
+    </div>
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-8 shadow-2xl">
+      <h2 class="text-lg font-semibold mb-6">Dashboard Login</h2>
+      {{ if .LoginError }}
+      <div class="mb-4 px-3 py-2 rounded-lg bg-red-900/40 border border-red-700 text-red-300 text-sm">
+        {{ .LoginError }}
+      </div>
+      {{ end }}
+      <form method="POST" action="/dashboard/login" class="space-y-4">
+        <div>
+          <label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">Username</label>
+          <input type="text" value="admin" disabled
+            class="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-gray-400 text-sm cursor-not-allowed">
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">Password</label>
+          <input type="password" name="password" autofocus required
+            class="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+        </div>
+        <button type="submit"
+          class="w-full py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-medium text-sm">
+          Sign in
+        </button>
+      </form>
+    </div>
+    <p class="text-center text-gray-600 text-xs mt-6">v{{.Version}}</p>
+  </div>
+</body>
+</html>
+{{ end }}
+
+
+{{ define "dashboard" }}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashi Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+
+  <!-- Nav -->
+  <header class="border-b border-gray-800 bg-gray-900">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <h1 class="text-xl font-bold tracking-tight">Dashi</h1>
+        <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-900 text-indigo-300 border border-indigo-700">
+          {{.Network}}
+        </span>
+      </div>
+      <div class="flex items-center gap-6 text-sm text-gray-400">
+        <span id="refresh-countdown" class="hidden sm:block"></span>
+        <span>v{{.Version}}</span>
+        <a href="/dashboard/logout" class="text-gray-500 hover:text-gray-200 transition-colors">Sign out</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
+
+    <!-- ── Overview Cards ───────────────────────────────────────── -->
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Overview</h2>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Wallet Balance</p>
+          <p class="text-2xl font-bold text-white">{{.Balance}} <span class="text-base font-normal text-gray-400">SUI</span></p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Total Sponsored</p>
+          <p class="text-2xl font-bold text-white">{{.Stats.Total}}</p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Last 24 h</p>
+          <p class="text-2xl font-bold text-white">{{.Stats.Count24h}}</p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Success Rate</p>
+          <p class="text-2xl font-bold {{if ge .Stats.SuccessRate 90.0}}text-emerald-400{{else if ge .Stats.SuccessRate 70.0}}text-yellow-400{{else}}text-red-400{{end}}">
+            {{printf "%.1f" .Stats.SuccessRate}}<span class="text-base font-normal text-gray-400">%</span>
+          </p>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ── Service Health ───────────────────────────────────────── -->
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Service Health</h2>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {{ range .Services }}
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 flex items-center gap-3">
+          <span class="w-2.5 h-2.5 rounded-full flex-shrink-0 {{if .Healthy}}bg-emerald-400{{else}}bg-red-500{{end}}"></span>
+          <div class="min-w-0">
+            <p class="text-sm font-medium truncate">{{.Name}}</p>
+            <p class="text-xs text-gray-500 truncate">{{.Detail}}</p>
+          </div>
+        </div>
+        {{ end }}
+      </div>
+    </section>
+
+    <!-- ── Charts ────────────────────────────────────────────────── -->
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Last 7 Days</h2>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+          <p class="text-sm font-medium text-gray-300 mb-4">Sponsored Transactions</p>
+          <canvas id="chartVolume" height="180"></canvas>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+          <p class="text-sm font-medium text-gray-300 mb-4">Failed Transactions</p>
+          <canvas id="chartErrors" height="180"></canvas>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ── Rate Limit Status ─────────────────────────────────────── -->
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Rate Limit Windows (Redis)</h2>
+      <div class="grid grid-cols-3 gap-4">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Global</p>
+          <p class="text-xl font-bold">{{.RateLimitInfo.GlobalWindows}} <span class="text-sm font-normal text-gray-500">active windows</span></p>
+        </div>
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Per API Key</p>
+          <p class="text-xl font-bold">{{.RateLimitInfo.KeyWindows}} <span class="text-sm font-normal text-gray-500">active windows</span></p>
+        </div>
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Per Sender Wallet</p>
+          <p class="text-xl font-bold">{{.RateLimitInfo.SenderWindows}} <span class="text-sm font-normal text-gray-500">active windows</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Recent Transactions ───────────────────────────────────── -->
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Recent Transactions</h2>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <table class="w-full text-sm">
+          <thead class="border-b border-gray-800">
+            <tr class="text-xs text-gray-500 uppercase tracking-wider">
+              <th class="px-5 py-3 text-left">ID</th>
+              <th class="px-5 py-3 text-left">Sender</th>
+              <th class="px-5 py-3 text-left">Status</th>
+              <th class="px-5 py-3 text-left">Digest</th>
+              <th class="px-5 py-3 text-left">Created</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-800">
+            {{ if .RecentTxns }}
+            {{ range .RecentTxns }}
+            <tr class="hover:bg-gray-800/50 transition-colors">
+              <td class="px-5 py-3 font-mono text-gray-300 text-xs">{{.ID}}</td>
+              <td class="px-5 py-3 font-mono text-gray-400 text-xs">{{truncate .Sender 10}}</td>
+              <td class="px-5 py-3">
+                <span class="{{statusClass .Status}} font-medium">{{.Status}}</span>
+              </td>
+              <td class="px-5 py-3 font-mono text-xs">
+                {{ if .Digest }}
+                <a href="https://suiscan.xyz/{{$.Network}}/tx/{{.Digest}}" target="_blank" rel="noopener"
+                   class="text-indigo-400 hover:text-indigo-300 transition-colors">
+                  {{truncate .Digest 10}}
+                </a>
+                {{ else }}
+                <span class="text-gray-600">—</span>
+                {{ end }}
+              </td>
+              <td class="px-5 py-3 text-gray-500 text-xs whitespace-nowrap">
+                {{.CreatedAt.Format "2006-01-02 15:04"}}
+              </td>
+            </tr>
+            {{ end }}
+            {{ else }}
+            <tr>
+              <td colspan="5" class="px-5 py-10 text-center text-gray-600">No transactions yet</td>
+            </tr>
+            {{ end }}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <p class="text-center text-gray-700 text-xs pb-4">
+      Generated {{.GeneratedAt}} · auto-refreshes every 30 s
+    </p>
+
+  </main>
+
+  <script>
+    // ── Charts ────────────────────────────────────────────────────
+    const chartDefaults = {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: '#1f2937' }, ticks: { color: '#6b7280', font: { size: 11 } } },
+        y: { grid: { color: '#1f2937' }, ticks: { color: '#6b7280', font: { size: 11 } }, beginAtZero: true, precision: 0 },
+      },
+    };
+
+    new Chart(document.getElementById('chartVolume'), {
+      type: 'bar',
+      data: {
+        labels: {{.DailyLabels}},
+        datasets: [{
+          data: {{.DailyCounts}},
+          backgroundColor: 'rgba(99,102,241,0.7)',
+          borderColor: 'rgba(99,102,241,1)',
+          borderWidth: 1,
+          borderRadius: 4,
+        }],
+      },
+      options: chartDefaults,
+    });
+
+    new Chart(document.getElementById('chartErrors'), {
+      type: 'bar',
+      data: {
+        labels: {{.DailyLabels}},
+        datasets: [{
+          data: {{.DailyErrors}},
+          backgroundColor: 'rgba(239,68,68,0.6)',
+          borderColor: 'rgba(239,68,68,1)',
+          borderWidth: 1,
+          borderRadius: 4,
+        }],
+      },
+      options: chartDefaults,
+    });
+
+    // ── Auto-refresh ──────────────────────────────────────────────
+    let secs = 30;
+    const el = document.getElementById('refresh-countdown');
+    el.classList.remove('hidden');
+    const tick = () => {
+      el.textContent = `Refreshing in ${secs}s`;
+      if (--secs < 0) location.reload();
+    };
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
+{{ end }}

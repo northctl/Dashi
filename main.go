@@ -49,9 +49,11 @@ type Config struct {
 	GasPoolURL       string // Phase 2: sui-gas-pool base URL
 	GasPoolAuthToken string // Phase 2: GAS_STATION_AUTH bearer token
 	SponsorAddress   string // sponsor wallet address for balance queries
-	APIKey           string
-	DatabaseURL      string
-	RedisURL         string
+	APIKey            string
+	DatabaseURL       string
+	RedisURL          string
+	DashboardPassword string
+	SessionSecret     string
 	// Rate limiting
 	RateLimitPerMinute       int // per-API-key limit for GET endpoints (default 60)
 	RateLimitPostPerMinute   int // per-API-key limit for POST endpoints (default 30)
@@ -73,6 +75,15 @@ func newRouter(h *Handlers) *gin.Engine {
 	}
 
 	r.GET("/health", h.Health)
+
+	// Dashboard — separate auth from the API key
+	dash := r.Group("/dashboard")
+	dash.GET("/login", h.ShowLogin)
+	dash.POST("/login", h.ProcessLogin)
+	if h.cfg.DashboardPassword != "" {
+		dash.GET("/logout", h.Logout)
+		dash.GET("", DashboardAuthMiddleware(h.cfg.SessionSecret), h.ShowDashboard)
+	}
 
 	v1 := r.Group("/v1")
 	v1.Use(AuthMiddleware(h.cfg.APIKey))
@@ -101,6 +112,8 @@ func loadConfig() Config {
 		APIKey:             getEnv("API_KEY", ""),
 		DatabaseURL:        getEnv("DATABASE_URL", ""),
 		RedisURL:           getEnv("REDIS_URL", "redis://redis:6379"),
+		DashboardPassword:  getEnv("DASHBOARD_PASSWORD", ""),
+		SessionSecret:      getEnv("SESSION_SECRET", "changeme"),
 		RateLimitPerMinute:       getEnvInt("RATE_LIMIT_PER_MINUTE", 60),
 		RateLimitPostPerMinute:   getEnvInt("RATE_LIMIT_POST_PER_MINUTE", 30),
 		RateLimitSenderPerMinute: getEnvInt("RATE_LIMIT_SENDER_PER_MINUTE", 5),

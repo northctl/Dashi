@@ -172,6 +172,103 @@ func (d *DB) GetSponsorshipByID(ctx context.Context, sponsorshipID string) (*Spo
 	return &rec, nil
 }
 
+// ── Dashboard queries ─────────────────────────────────────────────────────────
+
+// DashboardStats holds aggregated metrics for the dashboard overview cards.
+type DashboardStats struct {
+	Total       int64
+	Count24h    int64
+	Completed   int64
+	Failed      int64
+	SuccessRate float64
+}
+
+// DailyStat holds per-day counts for the chart section.
+type DailyStat struct {
+	Date   string
+	Total  int
+	Errors int
+}
+
+// TxnRow holds a single row for the recent-transactions table.
+type TxnRow struct {
+	ID        string
+	Sender    string
+	Status    string
+	Digest    string
+	CreatedAt time.Time
+}
+
+// GetDashboardStats returns aggregate counts used by the overview cards.
+func (d *DB) GetDashboardStats(ctx context.Context) (DashboardStats, error) {
+	var s DashboardStats
+	err := d.conn.QueryRowContext(ctx, `
+		SELECT
+			COUNT(*)::BIGINT,
+			COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours')::BIGINT,
+			COUNT(*) FILTER (WHERE status = 'completed')::BIGINT,
+			COUNT(*) FILTER (WHERE status = 'failed')::BIGINT
+		FROM sponsorships
+	`).Scan(&s.Total, &s.Count24h, &s.Completed, &s.Failed)
+	if err != nil {
+		return s, err
+	}
+	if s.Total > 0 {
+		s.SuccessRate = float64(s.Completed) / float64(s.Total) * 100
+	}
+	return s, nil
+}
+
+// GetDailyStats returns per-day totals and error counts for the last `days` days.
+func (d *DB) GetDailyStats(ctx context.Context, days int) ([]DailyStat, error) {
+	rows, err := d.conn.QueryContext(ctx, `
+		SELECT
+			TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
+			COUNT(*)::INT,
+			COUNT(*) FILTER (WHERE status = 'failed')::INT
+		FROM sponsorships
+		WHERE created_at > NOW() - ($1 || ' days')::INTERVAL
+		GROUP BY 1
+		ORDER BY 1
+	`, days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var stats []DailyStat
+	for rows.Next() {
+		var s DailyStat
+		if err := rows.Scan(&s.Date, &s.Total, &s.Errors); err != nil {
+			return nil, err
+		}
+		stats = append(stats, s)
+	}
+	return stats, rows.Err()
+}
+
+// GetRecentTransactions returns the most recent sponsorship rows.
+func (d *DB) GetRecentTransactions(ctx context.Context, limit int) ([]TxnRow, error) {
+	rows, err := d.conn.QueryContext(ctx, `
+		SELECT sponsorship_id, sender, status, COALESCE(digest, ''), created_at
+		FROM sponsorships
+		ORDER BY created_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var txns []TxnRow
+	for rows.Next() {
+		var t TxnRow
+		if err := rows.Scan(&t.ID, &t.Sender, &t.Status, &t.Digest, &t.CreatedAt); err != nil {
+			return nil, err
+		}
+		txns = append(txns, t)
+	}
+	return txns, rows.Err()
+}
+
 // GetCustomerByAPIKey looks up an active customer by API key.
 // Returns nil, nil when no row is found.
 func (d *DB) GetCustomerByAPIKey(ctx context.Context, apiKey string) (*Customer, error) {
