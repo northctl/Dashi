@@ -64,8 +64,8 @@ Dashi is different:
 No build step. Two files, images pulled from Docker Hub automatically.
 
 ```bash
-curl -O https://codeberg.org/adrian_north/dashi/raw/branch/main/docker-compose.hub.yml
-curl -O https://codeberg.org/adrian_north/dashi/raw/branch/main/.env.example
+curl -O https://codeberg.org/adriannorth/dashi/raw/branch/main/docker-compose.hub.yml
+curl -O https://codeberg.org/adriannorth/dashi/raw/branch/main/.env.example
 mv .env.example .env
 # Fill in all values in .env (API_KEY, GASPOOL_AUTH_TOKEN, SPONSOR_ADDRESS, GASPOOL_KEYPAIR)
 docker compose -f docker-compose.hub.yml up -d
@@ -76,7 +76,7 @@ API is available on port 80.
 ### Option B — Build from source
 
 ```bash
-git clone https://codeberg.org/adrian_north/dashi
+git clone https://codeberg.org/adriannorth/dashi
 cd dashi
 cp .env.example .env
 # Fill in all required values in .env
@@ -263,22 +263,22 @@ Set `LOG_LEVEL` in `.env` to control verbosity:
 
 ## Rate Limiting
 
-Dashi enforces two independent limits, both backed by Redis so they hold across multiple API replicas.
+Dashi enforces three independent limits, all backed by Redis so they hold across multiple API replicas.
 
-| Limit | Default | Applies to |
-|---|---|---|
 | Limit | Default | Env var | Applies to |
 |---|---|---|---|
 | Per API key — GET | 60 req/min | `RATE_LIMIT_PER_MINUTE` | `GET /v1/execute/:id`, `GET /v1/sponsor/:digest`, `GET /v1/balance` |
 | Per API key — POST | 30 req/min | `RATE_LIMIT_POST_PER_MINUTE` | `POST /v1/sponsor`, `POST /v1/execute` |
+| Per sender wallet | 5 req/min | `RATE_LIMIT_SENDER_PER_MINUTE` | `POST /v1/sponsor` — prevents a single user wallet from spamming |
 | Global | 500 req/min | `RATE_LIMIT_GLOBAL_PER_MINUTE` | All requests combined |
 
 Configure in `.env`:
 
 ```env
-RATE_LIMIT_PER_MINUTE=60           # per-key limit for GET endpoints
-RATE_LIMIT_POST_PER_MINUTE=30      # per-key limit for POST endpoints
-RATE_LIMIT_GLOBAL_PER_MINUTE=500   # global cap across all callers
+RATE_LIMIT_PER_MINUTE=60            # per-key limit for GET endpoints
+RATE_LIMIT_POST_PER_MINUTE=30       # per-key limit for POST endpoints
+RATE_LIMIT_SENDER_PER_MINUTE=5      # per-sender-wallet limit for POST /v1/sponsor
+RATE_LIMIT_GLOBAL_PER_MINUTE=500    # global cap across all callers
 ```
 
 When a limit is exceeded the API returns HTTP **429**:
@@ -302,6 +302,48 @@ X-RateLimit-Reset: 1748001120
 
 ---
 
+## Dashboard
+
+Dashi includes a built-in web dashboard at `GET /dashboard`.
+
+### Access
+
+```
+http://your-host/dashboard/login
+```
+
+Login with username `admin` and the password set in `DASHBOARD_PASSWORD`.
+
+### Sections
+
+| Section | What it shows |
+|---|---|
+| **Overview** | Wallet balance (with low-balance warning), total sponsored txns, last-24h txns, success rate |
+| **Spending** | Total SUI spent, avg gas per tx, daily burn rate, estimated runway |
+| **Service Health** | Live status of API, PostgreSQL, Redis, sui-gas-pool |
+| **Charts** | Sponsored txns per day + failed txns per day (last 7 days) |
+| **Rate Limits** | Active Redis windows per dimension (global / key / sender) |
+| **Top Senders** | Top 10 sender wallets by transaction count |
+| **Recent Transactions** | Last 20 txns with status filter and CSV export |
+
+### Configuration
+
+```env
+# Password for the dashboard (leave empty to disable)
+DASHBOARD_PASSWORD=replace_with_a_secure_password
+
+# Secret used to sign the session cookie (HMAC-SHA256, 24 h)
+SESSION_SECRET=replace_with_a_secure_random_secret
+
+# Balance warning threshold in SUI — card turns orange below this value
+DASHBOARD_BALANCE_WARN_THRESHOLD=1.0
+```
+
+The dashboard uses its own session cookie — completely independent of the API key.
+No external auth libraries are used.
+
+---
+
 ## Roadmap
 
 - [x] API Server with sui-gas-pool backend
@@ -309,9 +351,9 @@ X-RateLimit-Reset: 1748001120
 - [x] PostgreSQL transaction logging
 - [x] API Key authentication
 - [x] Async execute with polling (`POST /v1/execute` → `GET /v1/execute/:id`)
-- [x] Phase 2 — Rate limiting per customer (Redis-backed, per API key + global)
+- [x] Phase 2 — Rate limiting per customer (Redis-backed, per API key + global + per sender wallet)
+- [x] Phase 3 — Web dashboard for monitoring
 - [ ] Phase 3 — On-chain fee collection to operator wallet
-- [ ] Phase 3 — Web dashboard for monitoring
 - [ ] Phase 3 — Fraud detection
 
 ---
