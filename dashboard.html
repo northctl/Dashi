@@ -80,13 +80,19 @@
       <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Overview</h2>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
+        <!-- #1 — Wallet Balance (improvement 3: address is now a link) -->
         <div class="bg-gray-900 rounded-xl p-5 {{if .BalanceLow}}border border-orange-600{{else}}border border-gray-800{{end}}">
           <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Wallet Balance</p>
           <p class="text-2xl font-bold {{if .BalanceLow}}text-orange-400{{else}}text-white{{end}}">
             {{if .BalanceLow}}<span class="mr-1">⚠</span>{{end}}{{.Balance}} <span class="text-base font-normal text-gray-400">SUI</span>
           </p>
           {{ if .SponsorAddress }}
-          <p class="font-mono text-gray-600 text-xs mt-2 truncate" title="{{.SponsorAddress}}">{{truncate .SponsorAddress 8}}</p>
+          <a href="https://suiscan.xyz/{{.Network}}/account/{{.SponsorAddress}}"
+             target="_blank" rel="noopener"
+             class="font-mono text-gray-600 hover:text-gray-400 text-xs mt-2 truncate block transition-colors"
+             title="{{.SponsorAddress}}">
+            {{truncate .SponsorAddress 8}}
+          </a>
           {{ end }}
         </div>
 
@@ -104,6 +110,42 @@
           <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Success Rate</p>
           <p class="text-2xl font-bold {{if ge .Stats.SuccessRate 90.0}}text-emerald-400{{else if ge .Stats.SuccessRate 70.0}}text-yellow-400{{else}}text-red-400{{end}}">
             {{printf "%.1f" .Stats.SuccessRate}}<span class="text-base font-normal text-gray-400">%</span>
+          </p>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ── Spending Analytics (improvement 1) ───────────────────── -->
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Spending</h2>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Total SUI Spent</p>
+          <p class="text-2xl font-bold text-white">{{.Spending.TotalSpent}}
+            {{ if ne .Spending.TotalSpent "—" }}<span class="text-base font-normal text-gray-400">SUI</span>{{ end }}
+          </p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Avg Gas per Tx</p>
+          <p class="text-2xl font-bold text-white">{{.Spending.AvgGas}}
+            {{ if ne .Spending.AvgGas "—" }}<span class="text-base font-normal text-gray-400">SUI</span>{{ end }}
+          </p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Daily Burn Rate</p>
+          <p class="text-2xl font-bold text-white">{{.Spending.DailyBurn}}
+            {{ if ne .Spending.DailyBurn "—" }}<span class="text-base font-normal text-gray-400">SUI / day</span>{{ end }}
+          </p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Estimated Runway</p>
+          <p class="text-2xl font-bold {{if eq .Spending.Runway "∞"}}text-emerald-400{{else}}text-white{{end}}">
+            {{.Spending.Runway}}
           </p>
         </div>
 
@@ -163,9 +205,60 @@
       </div>
     </section>
 
+    <!-- ── Top Senders (improvement 4) ──────────────────────────── -->
+    {{ if .TopSenders }}
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Top Senders</h2>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <table class="w-full text-sm">
+          <thead class="border-b border-gray-800">
+            <tr class="text-xs text-gray-500 uppercase tracking-wider">
+              <th class="px-5 py-3 text-left w-10">#</th>
+              <th class="px-5 py-3 text-left">Sender</th>
+              <th class="px-5 py-3 text-right">Total</th>
+              <th class="px-5 py-3 text-right">Completed</th>
+              <th class="px-5 py-3 text-right">Failed</th>
+              <th class="px-5 py-3 text-right">Success Rate</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-800">
+            {{ range .TopSenders }}
+            <tr class="hover:bg-gray-800/50 transition-colors">
+              <td class="px-5 py-3 text-gray-600 text-xs">{{.Rank}}</td>
+              <td class="px-5 py-3 font-mono text-gray-300 text-xs">{{truncate .Sender 6}}</td>
+              <td class="px-5 py-3 text-right text-gray-200">{{.Total}}</td>
+              <td class="px-5 py-3 text-right text-emerald-400">{{.Completed}}</td>
+              <td class="px-5 py-3 text-right text-red-400">{{.Failed}}</td>
+              <td class="px-5 py-3 text-right {{if ge .SuccessRate 80.0}}text-emerald-400{{else if ge .SuccessRate 50.0}}text-yellow-400{{else}}text-red-400{{end}}">
+                {{printf "%.0f" .SuccessRate}}%
+              </td>
+            </tr>
+            {{ end }}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {{ end }}
+
     <!-- ── Recent Transactions ───────────────────────────────────── -->
     <section>
-      <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Recent Transactions</h2>
+      <!-- Header row: title + CSV button (improvement 6) -->
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-500">Recent Transactions</h2>
+        <button id="export-csv"
+          class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs text-gray-300 transition-colors">
+          ↓ Export CSV
+        </button>
+      </div>
+
+      <!-- Filter bar (improvement 5) -->
+      <div class="flex gap-2 mb-3">
+        <button data-filter="all"      class="filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-indigo-600 text-white transition-colors">All</button>
+        <button data-filter="completed" class="filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-gray-800 text-gray-400 hover:bg-gray-700 transition-colors">Completed</button>
+        <button data-filter="reserved"  class="filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-gray-800 text-gray-400 hover:bg-gray-700 transition-colors">Reserved</button>
+        <button data-filter="failed"    class="filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-gray-800 text-gray-400 hover:bg-gray-700 transition-colors">Failed</button>
+      </div>
+
       <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
         <table class="w-full text-sm">
           <thead class="border-b border-gray-800">
@@ -177,10 +270,10 @@
               <th class="px-5 py-3 text-left">Created</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-800">
+          <tbody id="txn-tbody" class="divide-y divide-gray-800">
             {{ if .RecentTxns }}
             {{ range .RecentTxns }}
-            <tr class="hover:bg-gray-800/50 transition-colors">
+            <tr class="hover:bg-gray-800/50 transition-colors" data-status="{{.Status}}">
               <td class="px-5 py-3 font-mono text-gray-300 text-xs">{{.ID}}</td>
               <td class="px-5 py-3 font-mono text-gray-400 text-xs">{{truncate .Sender 6}}</td>
               <td class="px-5 py-3">
@@ -233,13 +326,7 @@
       type: 'bar',
       data: {
         labels: {{.DailyLabels}},
-        datasets: [{
-          data: {{.DailyCounts}},
-          backgroundColor: 'rgba(99,102,241,0.7)',
-          borderColor: 'rgba(99,102,241,1)',
-          borderWidth: 1,
-          borderRadius: 4,
-        }],
+        datasets: [{ data: {{.DailyCounts}}, backgroundColor: 'rgba(99,102,241,0.7)', borderColor: 'rgba(99,102,241,1)', borderWidth: 1, borderRadius: 4 }],
       },
       options: chartDefaults,
     });
@@ -248,15 +335,47 @@
       type: 'bar',
       data: {
         labels: {{.DailyLabels}},
-        datasets: [{
-          data: {{.DailyErrors}},
-          backgroundColor: 'rgba(239,68,68,0.6)',
-          borderColor: 'rgba(239,68,68,1)',
-          borderWidth: 1,
-          borderRadius: 4,
-        }],
+        datasets: [{ data: {{.DailyErrors}}, backgroundColor: 'rgba(239,68,68,0.6)', borderColor: 'rgba(239,68,68,1)', borderWidth: 1, borderRadius: 4 }],
       },
       options: chartDefaults,
+    });
+
+    // ── Status filter (improvement 5) ────────────────────────────
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const txRows     = document.querySelectorAll('#txn-tbody [data-status]');
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const f = btn.dataset.filter;
+        filterBtns.forEach(b => {
+          b.classList.toggle('bg-indigo-600', b === btn);
+          b.classList.toggle('text-white',    b === btn);
+          b.classList.toggle('bg-gray-800',   b !== btn);
+          b.classList.toggle('text-gray-400', b !== btn);
+        });
+        txRows.forEach(row => {
+          row.style.display = (f === 'all' || row.dataset.status === f) ? '' : 'none';
+        });
+      });
+    });
+
+    // ── CSV export (improvement 6) ────────────────────────────────
+    document.getElementById('export-csv').addEventListener('click', () => {
+      const headers = ['ID', 'Sender', 'Status', 'Digest', 'Created At'];
+      const visibleRows = [...txRows].filter(r => r.style.display !== 'none');
+      const rows = visibleRows.map(r =>
+        [...r.querySelectorAll('td')]
+          .map(td => `"${td.textContent.trim().replace(/"/g, '""')}"`)
+          .join(',')
+      );
+      const csv  = [headers.join(','), ...rows].join('\n');
+      const link = Object.assign(document.createElement('a'), {
+        href:     URL.createObjectURL(new Blob([csv], { type: 'text/csv' })),
+        download: `dashi-transactions-${new Date().toISOString().slice(0,10)}.csv`,
+      });
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     });
 
     // ── Auto-refresh ──────────────────────────────────────────────

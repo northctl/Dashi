@@ -113,6 +113,14 @@ type RateLimitInfo struct {
 	SenderWindows int64
 }
 
+// SpendingView contains pre-formatted strings for the spending analytics cards.
+type SpendingView struct {
+	TotalSpent string // SUI, 4 dp, or "—"
+	AvgGas     string // SUI, 6 dp, or "—"
+	DailyBurn  string // SUI, 4 dp, or "—"
+	Runway     string // "~N days", "∞", or "—"
+}
+
 type DashboardData struct {
 	// Shared
 	Network string
@@ -123,16 +131,18 @@ type DashboardData struct {
 
 	// Dashboard-only
 	Balance        string
-	BalanceLow     bool   // true when balance < cfg.BalanceWarnThreshold
+	BalanceLow     bool
 	SponsorAddress string
-	Stats         DashboardStats
-	Services      []ServiceStatus
-	DailyLabels   template.JS
-	DailyCounts   template.JS
-	DailyErrors   template.JS
-	RecentTxns    []TxnRow
-	RateLimitInfo RateLimitInfo
-	GeneratedAt   string
+	Stats          DashboardStats
+	Spending       SpendingView
+	TopSenders     []TopSender
+	Services       []ServiceStatus
+	DailyLabels    template.JS
+	DailyCounts    template.JS
+	DailyErrors    template.JS
+	RecentTxns     []TxnRow
+	RateLimitInfo  RateLimitInfo
+	GeneratedAt    string
 }
 
 // ── Service health ────────────────────────────────────────────────────────────
@@ -239,6 +249,26 @@ func (h *Handlers) Logout(c *gin.Context) {
 	c.Redirect(http.StatusFound, "/dashboard/login")
 }
 
+// buildSpendingView formats raw MIST aggregates into display strings.
+// balanceSUI is the live wallet balance used to calculate the runway.
+func buildSpendingView(s SpendingStats, balanceSUI float64) SpendingView {
+	const mist = 1_000_000_000.0
+	if s.CompletedCount == 0 {
+		return SpendingView{TotalSpent: "—", AvgGas: "—", DailyBurn: "—", Runway: "—"}
+	}
+	dailySUI := float64(s.WeeklyFeeMist) / 7.0 / mist
+	runway := "∞"
+	if dailySUI > 0 {
+		runway = fmt.Sprintf("~%d days", int(balanceSUI/dailySUI))
+	}
+	return SpendingView{
+		TotalSpent: fmt.Sprintf("%.4f", float64(s.TotalFeeMist)/mist),
+		AvgGas:     fmt.Sprintf("%.6f", float64(s.TotalFeeMist)/float64(s.CompletedCount)/mist),
+		DailyBurn:  fmt.Sprintf("%.4f", dailySUI),
+		Runway:     runway,
+	}
+}
+
 func (h *Handlers) ShowDashboard(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -271,20 +301,32 @@ func (h *Handlers) ShowDashboard(c *gin.Context) {
 
 	txns, _ := h.db.GetRecentTransactions(ctx, 20)
 
+	spendRaw, err := h.db.GetSpendingStats(ctx)
+	if err != nil {
+		slog.Warn("dashboard: spending stats failed", "err", err)
+	}
+
+	topSenders, err := h.db.GetTopSenders(ctx, 10)
+	if err != nil {
+		slog.Warn("dashboard: top senders failed", "err", err)
+	}
+
 	renderDashboard(c, "dashboard", http.StatusOK, DashboardData{
-		Network:       h.cfg.Network,
-		Version:       version,
+		Network:        h.cfg.Network,
+		Version:        version,
 		Balance:        balance,
 		BalanceLow:     balanceLow,
 		SponsorAddress: h.cfg.SponsorAddress,
-		Stats:         stats,
-		Services:      h.checkServices(ctx),
-		DailyLabels:   template.JS(labelsJSON),
-		DailyCounts:   template.JS(countsJSON),
-		DailyErrors:   template.JS(errsJSON),
-		RecentTxns:    txns,
-		RateLimitInfo: h.rateLimitInfo(ctx),
-		GeneratedAt:   time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
+		Stats:          stats,
+		Spending:       buildSpendingView(spendRaw, balanceVal),
+		TopSenders:     topSenders,
+		Services:       h.checkServices(ctx),
+		DailyLabels:    template.JS(labelsJSON),
+		DailyCounts:    template.JS(countsJSON),
+		DailyErrors:    template.JS(errsJSON),
+		RecentTxns:     txns,
+		RateLimitInfo:  h.rateLimitInfo(ctx),
+		GeneratedAt:    time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
 	})
 }
 

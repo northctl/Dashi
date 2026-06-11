@@ -269,6 +269,72 @@ func (d *DB) GetRecentTransactions(ctx context.Context, limit int) ([]TxnRow, er
 	return txns, rows.Err()
 }
 
+// SpendingStats holds fee aggregates for the spending analytics section.
+// Fees are stored in MIST (1 SUI = 1_000_000_000 MIST).
+type SpendingStats struct {
+	TotalFeeMist   int64 // sum of network_fee for all completed txns
+	CompletedCount int64
+	WeeklyFeeMist  int64 // sum of network_fee for completed txns in last 7 days
+}
+
+// GetSpendingStats returns fee aggregates used by the spending section.
+func (d *DB) GetSpendingStats(ctx context.Context) (SpendingStats, error) {
+	var s SpendingStats
+	err := d.conn.QueryRowContext(ctx, `
+		SELECT
+			COALESCE(SUM(network_fee) FILTER (WHERE status = 'completed'), 0)::BIGINT,
+			COUNT(*)         FILTER (WHERE status = 'completed')::BIGINT,
+			COALESCE(SUM(network_fee) FILTER (WHERE status = 'completed'
+				AND created_at > NOW() - 7 * INTERVAL '1 day'), 0)::BIGINT
+		FROM sponsorships
+	`).Scan(&s.TotalFeeMist, &s.CompletedCount, &s.WeeklyFeeMist)
+	return s, err
+}
+
+// TopSender holds per-sender aggregate stats for the top senders table.
+type TopSender struct {
+	Rank        int
+	Sender      string
+	Total       int64
+	Completed   int64
+	Failed      int64
+	SuccessRate float64
+}
+
+// GetTopSenders returns the top `limit` senders by transaction count.
+func (d *DB) GetTopSenders(ctx context.Context, limit int) ([]TopSender, error) {
+	rows, err := d.conn.QueryContext(ctx, `
+		SELECT
+			sender,
+			COUNT(*)::BIGINT,
+			COUNT(*) FILTER (WHERE status = 'completed')::BIGINT,
+			COUNT(*) FILTER (WHERE status = 'failed')::BIGINT
+		FROM sponsorships
+		GROUP BY sender
+		ORDER BY COUNT(*) DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TopSender
+	rank := 1
+	for rows.Next() {
+		var s TopSender
+		s.Rank = rank
+		if err := rows.Scan(&s.Sender, &s.Total, &s.Completed, &s.Failed); err != nil {
+			return nil, err
+		}
+		if s.Total > 0 {
+			s.SuccessRate = float64(s.Completed) / float64(s.Total) * 100
+		}
+		out = append(out, s)
+		rank++
+	}
+	return out, rows.Err()
+}
+
 // GetCustomerByAPIKey looks up an active customer by API key.
 // Returns nil, nil when no row is found.
 func (d *DB) GetCustomerByAPIKey(ctx context.Context, apiKey string) (*Customer, error) {
