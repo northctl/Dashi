@@ -85,6 +85,9 @@
           <p class="text-2xl font-bold {{if .BalanceLow}}text-orange-400{{else}}text-white{{end}}">
             {{if .BalanceLow}}<span class="mr-1">⚠</span>{{end}}{{.Balance}} <span class="text-base font-normal text-gray-400">SUI</span>
           </p>
+          {{ if .SponsorAddress }}
+          <p class="font-mono text-gray-600 text-xs mt-2 truncate" title="{{.SponsorAddress}}">{{truncate .SponsorAddress 8}}</p>
+          {{ end }}
         </div>
 
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">

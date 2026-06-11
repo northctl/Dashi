@@ -122,8 +122,9 @@ type DashboardData struct {
 	LoginError string
 
 	// Dashboard-only
-	Balance       string
-	BalanceLow    bool // true when balance < cfg.BalanceWarnThreshold
+	Balance        string
+	BalanceLow     bool   // true when balance < cfg.BalanceWarnThreshold
+	SponsorAddress string
 	Stats         DashboardStats
 	Services      []ServiceStatus
 	DailyLabels   template.JS
@@ -273,8 +274,9 @@ func (h *Handlers) ShowDashboard(c *gin.Context) {
 	renderDashboard(c, "dashboard", http.StatusOK, DashboardData{
 		Network:       h.cfg.Network,
 		Version:       version,
-		Balance:       balance,
-		BalanceLow:    balanceLow,
+		Balance:        balance,
+		BalanceLow:     balanceLow,
+		SponsorAddress: h.cfg.SponsorAddress,
 		Stats:         stats,
 		Services:      h.checkServices(ctx),
 		DailyLabels:   template.JS(labelsJSON),
