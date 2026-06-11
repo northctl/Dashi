@@ -227,7 +227,7 @@ func (d *DB) GetDailyStats(ctx context.Context, days int) ([]DailyStat, error) {
 			COUNT(*)::INT,
 			COUNT(*) FILTER (WHERE status = 'failed')::INT
 		FROM sponsorships
-		WHERE created_at > NOW() - ($1 || ' days')::INTERVAL
+		WHERE created_at > NOW() - ($1 * INTERVAL '1 day')
 		GROUP BY 1
 		ORDER BY 1
 	`, days)
