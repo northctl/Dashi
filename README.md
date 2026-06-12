@@ -87,6 +87,15 @@ First build takes 20–40 min (compiles sui-gas-station from Rust source).
 
 ---
 
+## TypeScript Integration Guide
+
+For a complete walkthrough — wallet connect, build transaction, sponsor, execute, poll — see
+**[examples/typescript-dapp/README.md](examples/typescript-dapp/README.md)**.
+
+It includes a plain TypeScript example and a React / `@mysten/dapp-kit` example.
+
+---
+
 ## API Reference
 
 ### `POST /v1/sponsor`
