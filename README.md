@@ -107,9 +107,12 @@ Sponsor a transaction for a user.
 ```json
 {
   "transactionKindBytes": "AQIDBA==",
-  "sender": "0xabcd...1234"
+  "sender": "0xabcd...1234",
+  "callbackUrl": "https://your-backend.example.com/webhooks/dashi"
 }
 ```
+
+**`callbackUrl`** — Optional. When set, Dashi sends a `POST` to this URL once the transaction completes or fails. See [Webhooks](#webhooks).
 
 **`sender`** — The user's Sui wallet address. You get this from the connected wallet:
 ```ts
@@ -173,6 +176,62 @@ Get the current SUI balance of your gas fund.
 ### `GET /health`
 
 No API key required. Returns service status.
+
+---
+
+## Webhooks
+
+Instead of polling `GET /v1/execute/:id`, you can register a callback URL and let Dashi push the result to your backend.
+
+### Setup
+
+Pass `callbackUrl` in `POST /v1/sponsor`:
+
+```json
+{
+  "transactionKindBytes": "...",
+  "sender": "0xabc...123",
+  "callbackUrl": "https://your-backend.example.com/webhooks/dashi"
+}
+```
+
+Must be a valid `http://` or `https://` URL. Omit the field entirely if you don't need a webhook.
+
+### Payload
+
+When the transaction completes or fails, Dashi sends a `POST` to your URL:
+
+```json
+{
+  "sponsorshipId": "42",
+  "status": "completed",
+  "digest": "47hk5tvW4vcd...",
+  "network": "mainnet",
+  "timestamp": "2026-06-13T15:53:10Z"
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `sponsorshipId` | string | ID returned by `POST /v1/sponsor` |
+| `status` | string | `completed` or `failed` |
+| `digest` | string | Sui transaction digest — only present when `status` is `completed` |
+| `network` | string | `mainnet`, `testnet`, or `devnet` |
+| `timestamp` | string | RFC 3339 UTC timestamp of the status change |
+
+### Behaviour
+
+- Delivery is **best-effort** — Dashi fires once with a 10 s timeout. If your endpoint is down, the webhook is not retried.
+- Your endpoint should return any `2xx` status to acknowledge receipt.
+- Non-2xx responses are logged as warnings but do not affect the sponsorship.
+- The `User-Agent` header is set to `Dashi/<version>`.
+
+### Use cases
+
+- **Real-time UI updates** — push via WebSocket/SSE to the browser on receipt
+- **Backend bookkeeping** — record the digest for audits and cost tracking
+- **Error handling** — trigger retries or alerts when `status: "failed"` arrives
+- **Serverless / queues** — point directly at an AWS SQS endpoint, Cloudflare Worker, or Pub/Sub topic — no open connection needed
 
 ---
 
@@ -362,6 +421,7 @@ No external auth libraries are used.
 - [x] Async execute with polling (`POST /v1/execute` → `GET /v1/execute/:id`)
 - [x] Phase 2 — Rate limiting per customer (Redis-backed, per API key + global + per sender wallet)
 - [x] Phase 3 — Web dashboard for monitoring
+- [x] Phase 3 — Webhook callbacks for transaction status
 - [ ] Phase 3 — On-chain fee collection to operator wallet
 - [ ] Phase 3 — Fraud detection
 

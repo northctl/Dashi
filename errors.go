@@ -38,6 +38,10 @@ var (
 		Error: "Invalid request body",
 		Hint:  "sponsorshipId, txBytes and userSig are required",
 	}
+	ErrInvalidCallbackURL = APIError{
+		Error: "Invalid callbackUrl",
+		Hint:  "callbackUrl must be a valid http:// or https:// URL",
+	}
 	ErrSponsorshipNotFound = APIError{
 		Error: "Sponsorship not found",
 		Hint:  "Check the sponsorship ID returned from POST /v1/sponsor",

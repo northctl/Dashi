@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"time"
 
@@ -29,7 +30,8 @@ type Handlers struct {
 // SponsorRequest is the payload for POST /v1/sponsor.
 type SponsorRequest struct {
 	TransactionKindBytes string `json:"transactionKindBytes" binding:"required"`
-	Sender               string `json:"sender" binding:"required"`
+	Sender               string `json:"sender"               binding:"required"`
+	CallbackURL          string `json:"callbackUrl"`
 }
 
 // ExecuteRequest is the payload for POST /v1/execute.
@@ -66,6 +68,14 @@ func (h *Handlers) SponsorTransaction(c *gin.Context) {
 		return
 	}
 
+	if req.CallbackURL != "" {
+		u, err := url.ParseRequestURI(req.CallbackURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			respondError(c, http.StatusBadRequest, ErrInvalidCallbackURL)
+			return
+		}
+	}
+
 	if !h.rl.CheckSender(c, req.Sender, h.cfg.RateLimitSenderPerMinute) {
 		return // CheckSender already wrote the 429 response
 	}
@@ -84,6 +94,7 @@ func (h *Handlers) SponsorTransaction(c *gin.Context) {
 		Status:        "reserved",
 		NetworkFee:    3_000_000, // 0.003 SUI in MIST (1 SUI = 1_000_000_000 MIST)
 		ServiceFee:    1_000_000, // 0.001 SUI in MIST
+		CallbackURL:   req.CallbackURL,
 	}); logErr != nil {
 		slog.Error("failed to log sponsorship", "sponsorship_id", reservation.ReservationID, "err", logErr)
 		_ = c.Error(logErr)
@@ -118,10 +129,18 @@ func (h *Handlers) ExecuteSponsored(c *gin.Context) {
 	}
 
 	idStr := fmt.Sprintf("%d", req.SponsorshipID)
+
+	// Fetch callback URL before going async so the goroutine doesn't need a DB call.
+	callbackURL := ""
+	if rec, _ := h.db.GetSponsorshipByID(c.Request.Context(), idStr); rec != nil {
+		callbackURL = rec.CallbackURL
+	}
+
 	_ = h.db.UpdateSponsorshipStatus(c.Request.Context(), idStr, "submitted", "")
 
 	slog.Info("execute submitted", "sponsorship_id", req.SponsorshipID)
 
+	network := h.cfg.Network
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
@@ -130,10 +149,27 @@ func (h *Handlers) ExecuteSponsored(c *gin.Context) {
 		if err != nil {
 			slog.Error("execute failed", "sponsorship_id", req.SponsorshipID, "err", err)
 			_ = h.db.UpdateSponsorshipStatus(context.Background(), idStr, "failed", "")
+			if callbackURL != "" {
+				sendWebhook(callbackURL, WebhookPayload{
+					SponsorshipID: idStr,
+					Status:        "failed",
+					Network:       network,
+					Timestamp:     time.Now().UTC().Format(time.RFC3339),
+				})
+			}
 			return
 		}
 		slog.Info("execute completed", "sponsorship_id", req.SponsorshipID, "digest", digest)
 		_ = h.db.UpdateSponsorshipStatus(context.Background(), idStr, "completed", digest)
+		if callbackURL != "" {
+			sendWebhook(callbackURL, WebhookPayload{
+				SponsorshipID: idStr,
+				Status:        "completed",
+				Digest:        digest,
+				Network:       network,
+				Timestamp:     time.Now().UTC().Format(time.RFC3339),
+			})
+		}
 	}()
 
 	c.JSON(http.StatusAccepted, gin.H{

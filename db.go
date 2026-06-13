@@ -25,8 +25,9 @@ type SponsorshipRecord struct {
 	Sender        string
 	Digest        string
 	Status        string
-	NetworkFee    int64 // in MIST (1 SUI = 1_000_000_000 MIST)
-	ServiceFee    int64 // in MIST
+	NetworkFee    int64  // in MIST (1 SUI = 1_000_000_000 MIST)
+	ServiceFee    int64  // in MIST
+	CallbackURL   string // optional webhook URL; empty when not set
 }
 
 // Customer maps to a row in the customers table.
@@ -104,6 +105,8 @@ CREATE INDEX IF NOT EXISTS idx_sponsorships_customer_id ON sponsorships(customer
 CREATE INDEX IF NOT EXISTS idx_sponsorships_status      ON sponsorships(status);
 CREATE INDEX IF NOT EXISTS idx_sponsorships_created_at  ON sponsorships(created_at);
 CREATE INDEX IF NOT EXISTS idx_sponsorships_digest      ON sponsorships(digest);
+
+ALTER TABLE sponsorships ADD COLUMN IF NOT EXISTS callback_url TEXT;
 `
 
 // LogSponsorship inserts a new sponsorship record. ON CONFLICT resets status so that
@@ -111,16 +114,17 @@ CREATE INDEX IF NOT EXISTS idx_sponsorships_digest      ON sponsorships(digest);
 // don't leave a stale "failed" record blocking a fresh attempt.
 func (d *DB) LogSponsorship(ctx context.Context, rec *SponsorshipRecord) error {
 	_, err := d.conn.ExecContext(ctx, `
-		INSERT INTO sponsorships (sponsorship_id, customer_id, sender, status, network_fee, service_fee)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO sponsorships (sponsorship_id, customer_id, sender, status, network_fee, service_fee, callback_url)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''))
 		ON CONFLICT (sponsorship_id) DO UPDATE
-		  SET sender      = EXCLUDED.sender,
-		      status      = EXCLUDED.status,
-		      network_fee = EXCLUDED.network_fee,
-		      service_fee = EXCLUDED.service_fee,
-		      digest      = NULL,
+		  SET sender       = EXCLUDED.sender,
+		      status       = EXCLUDED.status,
+		      network_fee  = EXCLUDED.network_fee,
+		      service_fee  = EXCLUDED.service_fee,
+		      callback_url = EXCLUDED.callback_url,
+		      digest       = NULL,
 		      completed_at = NULL
-	`, rec.SponsorshipID, rec.CustomerID, rec.Sender, rec.Status, rec.NetworkFee, rec.ServiceFee)
+	`, rec.SponsorshipID, rec.CustomerID, rec.Sender, rec.Status, rec.NetworkFee, rec.ServiceFee, rec.CallbackURL)
 	return err
 }
 
@@ -156,12 +160,12 @@ func (d *DB) GetSponsorshipByDigest(ctx context.Context, digest string) (*Sponso
 // Returns nil, nil when no row is found.
 func (d *DB) GetSponsorshipByID(ctx context.Context, sponsorshipID string) (*SponsorshipRecord, error) {
 	var rec SponsorshipRecord
-	var digest sql.NullString
+	var digest, callbackURL sql.NullString
 	err := d.conn.QueryRowContext(ctx, `
-		SELECT sponsorship_id, sender, COALESCE(digest, ''), status, network_fee, service_fee
+		SELECT sponsorship_id, sender, COALESCE(digest, ''), status, network_fee, service_fee, COALESCE(callback_url, '')
 		FROM sponsorships
 		WHERE sponsorship_id = $1
-	`, sponsorshipID).Scan(&rec.SponsorshipID, &rec.Sender, &digest, &rec.Status, &rec.NetworkFee, &rec.ServiceFee)
+	`, sponsorshipID).Scan(&rec.SponsorshipID, &rec.Sender, &digest, &rec.Status, &rec.NetworkFee, &rec.ServiceFee, &callbackURL)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -169,6 +173,7 @@ func (d *DB) GetSponsorshipByID(ctx context.Context, sponsorshipID string) (*Spo
 		return nil, err
 	}
 	rec.Digest = digest.String
+	rec.CallbackURL = callbackURL.String
 	return &rec, nil
 }
 
